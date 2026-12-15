@@ -1,0 +1,625 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Agent</title>
+<style>
+:root{--bg:#fff;--fg:#000;--mute:#8a8a8a;--line:#e4e4e4}
+@media(prefers-color-scheme:dark){:root{--bg:#000;--fg:#f2f2f2;--mute:#777;--line:#262626}}
+*{box-sizing:border-box}
+html{background:var(--bg)}
+body{margin:0;color:var(--fg);font:13px/1.55 "Helvetica Neue",Helvetica,Arial,sans-serif;-webkit-font-smoothing:antialiased}
+main{display:grid;grid-template-columns:190px minmax(0,1fr);gap:56px;max-width:980px;margin:0 auto;padding:44px 24px 0}
+@media(max-width:720px){main{grid-template-columns:1fr;gap:32px;padding-top:28px}}
+aside{position:sticky;top:44px;align-self:start;max-height:calc(100vh - 64px);max-height:calc(100dvh - 64px);overflow-y:auto;scrollbar-width:none;-ms-overflow-style:none}
+aside::-webkit-scrollbar,#cfiles::-webkit-scrollbar{display:none}
+@media(max-width:720px){aside{position:static;max-height:none;overflow:visible}}
+h1{font-size:13px;font-weight:700;margin:0 0 20px}
+button,input,textarea{font:inherit;color:inherit;background:none;border:0;border-radius:0;padding:0;margin:0}
+button{cursor:pointer;text-align:left}
+button:hover,.on{text-decoration:underline;text-underline-offset:3px}
+:focus-visible{outline:1px solid var(--fg);outline-offset:3px}
+nav{display:flex;flex-direction:column;align-items:flex-start;gap:2px;margin-bottom:32px}
+.set label{display:block;color:var(--mute);margin-top:14px}
+.set input,.set select{width:100%;border:0;border-bottom:1px solid var(--line);padding:2px 0;font:inherit;color:inherit;background:none}
+.set select option{background:var(--bg);color:var(--fg)}
+.set button{margin-top:14px;display:block}
+.steps{white-space:pre-line}
+.lb{display:block;color:var(--mute);margin-top:26px}
+textarea.f{width:100%;border:0;border-bottom:1px solid var(--line);outline:0;resize:vertical;padding:4px 0;line-height:1.5;max-width:68ch;display:block}
+textarea.f:focus{border-color:var(--fg)}
+#cfilter{display:block;width:100%;max-width:68ch;border-bottom:1px solid var(--line);padding:2px 0;margin-top:16px}
+#cfilter:focus{border-color:var(--fg);outline:0}
+#cfiles{max-height:240px;overflow:auto;scrollbar-width:none;margin-top:16px}
+#cfiles label{display:flex;gap:8px;padding:1px 0;cursor:pointer}
+.set input:focus{border-color:var(--fg);outline:0}
+#st{color:var(--mute);margin-top:28px;min-height:20px}
+.v{display:none;padding-bottom:72px}.v.show{display:block}
+#chat.show{display:flex;flex-direction:column;min-height:calc(100vh - 44px);min-height:calc(100dvh - 44px);padding-bottom:0}
+#log{flex:1;padding-bottom:24px}
+.m{margin-bottom:28px;max-width:62ch}
+.who{color:var(--mute)}
+.t{white-space:pre-wrap}
+.empty{color:var(--mute);max-width:52ch}
+#box{position:sticky;bottom:0;background:var(--bg);padding:16px 0 20px;border-top:1px solid var(--line);display:flex;gap:14px 20px;flex-wrap:wrap;align-items:center}
+#send{margin-left:auto}
+#animcol{display:none;position:fixed;right:24px;bottom:24px}
+#anim{display:block;width:256px;height:256px}
+@media(min-width:1100px){
+  main{grid-template-columns:190px minmax(0,680px);justify-content:center;max-width:none;margin:0}
+  #animcol.ready{display:block}
+}
+@media(min-width:1100px){main:has(#animcol.ready){padding-right:150px}}
+#in{order:-1;flex:1 1 100%;resize:vertical;height:180px;min-height:100px;border:1px solid var(--line);padding:12px;line-height:1.5;outline:0}
+#in:focus{border-color:var(--fg)}
+.drop #in{border:1px dashed var(--fg)}
+.t.md{white-space:normal}
+#doc.md{white-space:normal}
+.fm{color:var(--mute);white-space:pre-wrap;margin:0 0 1.2em}
+.tg{color:var(--mute)}
+.wl{cursor:pointer}
+.md p{margin:0 0 .7em}.md ul{margin:0 0 .7em;padding-left:1.3em;list-style:"– "}
+.md .ni{padding-left:1.3em;text-indent:-1.3em}
+.md a{color:inherit;text-underline-offset:3px}
+.md .wl{text-decoration:underline dotted;text-underline-offset:3px}
+.md code,.md pre{font:12px/1.5 ui-monospace,Menlo,Consolas,monospace}
+.md pre{border:1px solid var(--line);padding:10px;overflow:auto;white-space:pre;margin:0 0 .7em}
+.e{border-top:1px solid var(--line);padding:14px 0;max-width:68ch}
+.e label{display:flex;gap:10px;cursor:pointer}
+.e small{color:var(--mute)}
+.e pre,#doc{margin:8px 0 0;white-space:pre-wrap;font:inherit}
+.old{color:var(--mute);text-decoration:line-through}
+.acts{display:flex;gap:24px;margin-top:20px}
+#files button{display:block;padding:1px 0}
+#doc{margin-top:28px;max-width:68ch;border-top:1px solid var(--line);padding-top:16px}
+</style>
+</head>
+<body>
+<main>
+<aside>
+  <h1>Agent <span style="font-weight:400;color:var(--mute)">v22</span></h1>
+  <nav>
+    <button data-v="chat" class="on">Chat</button>
+    <button data-v="code">Code</button>
+    <button data-v="review">Review <span id="cnt"></span></button>
+    <button data-v="vault">Vault</button>
+  </nav>
+  <div class="set">
+    <label>Vault folder</label>
+    <span id="vname"></span>
+    <label for="url">Ollama address</label>
+    <input id="url" value="http://localhost:11434">
+    <label for="model">Text model</label>
+    <select id="model"></select>
+    <label for="cmodel">Code model</label>
+    <select id="cmodel"></select>
+    <label for="vmodel">Image model</label>
+    <select id="vmodel"></select>
+    <label for="style">Answer format</label>
+    <select id="style"><option value="plain">Plain text</option><option value="md">Formatted</option></select>
+    <label for="lang">Speech language</label>
+    <select id="lang"><option value="nl-BE">Nederlands (BE)</option><option value="nl-NL">Nederlands (NL)</option><option value="en-US">English</option></select>
+    <label for="key">Ollama API key (web search)</label>
+    <input id="key" type="password" placeholder="optional, otherwise Wikipedia" autocomplete="off">
+    <button id="check">Check connection</button>
+  </div>
+  <p id="st"></p>
+</aside>
+
+<section id="chat" class="v show">
+  <div id="log"></div>
+  <div id="box">
+    <button id="attach">Attach</button><input type="file" id="file" multiple hidden accept="image/*,.pdf,.txt,.md,.csv,.json,.html">
+    <button id="mic">Dictate</button>
+    <button id="web">Web: off</button>
+    <textarea id="in" placeholder="Write a message. Enter sends, Shift+Enter adds a line." aria-label="Message"></textarea>
+    <button id="send">Send</button>
+  </div>
+</section>
+
+<section id="code" class="v">
+  <button id="copen">Open project folder</button> <span id="cname"></span>
+  <input id="cfilter" placeholder="Filter files" aria-label="Filter files">
+  <div id="cfiles"><p class="empty">Open any project folder, then tick the files the change touches. Tick nothing to create new files. Use the filter to find files in big projects.</p></div>
+  <label class="lb" for="task">What should change, or what should be created?</label>
+  <textarea class="f" id="task" rows="4"></textarea>
+  <label class="lb" for="cdocs">Documentation to follow (optional)</label>
+  <textarea class="f" id="cdocs" rows="4" placeholder="Paste documentation or API notes the model should follow, for example from lovr.org/docs."></textarea>
+  <div class="acts">
+    <button id="crun">Propose changes</button>
+    <button id="capply" hidden>Apply selected</button>
+    <button id="cdiscard" hidden>Discard all</button>
+  </div>
+  <div id="cedits"></div>
+</section>
+
+<section id="review" class="v">
+  <div id="edits"></div>
+  <div class="acts" id="acts" hidden>
+    <button id="apply">Apply selected</button>
+    <button id="discard">Discard all</button>
+  </div>
+</section>
+
+<section id="vault" class="v">
+  <div id="files"></div>
+  <div id="doc" hidden></div>
+</section>
+<div id="animcol"><canvas id="anim" width="256" height="256" aria-hidden="true"></canvas></div>
+</main>
+
+<script>
+const $=s=>document.querySelector(s);
+const RULES=`You maintain a knowledge vault of markdown notes.
+- Extract only durable information: facts, decisions, tasks, ideas, people, projects.
+- Update existing notes before creating new ones. One topic per note.
+- Folders: People/, Projects/, Topics/. Unsure: Inbox/.
+- If something contradicts an existing note, keep both and mark it "CONFLICT:".
+- Never store passwords, ID numbers or bank details.
+- Write notes in short markdown, in Obsidian syntax.
+- Link to a note with [[Note name]]: the file name without .md, and only notes that appear in the index. Use [[Note name|other wording]] for different words. Never invent notes that do not exist.
+- Add tags as #lowercase-words without spaces, like #vr or #lovr.`;
+let root=null,agent=null,hist=[],pending=[],att=[],webOn=false;
+const S={get url(){return $('#url').value.replace(/\/$/,'')},get model(){return $('#model').value},get vmodel(){return $('#vmodel').value},get cmodel(){return $('#cmodel').value}};
+try{const v=localStorage.getItem('agent_url');if(v)$('#url').value=v;$('#url').addEventListener('change',e=>localStorage.setItem('agent_url',e.target.value))}catch{}
+const status=t=>$('#st').textContent=t||'';
+const today=()=>new Date().toISOString().slice(0,10);
+
+/* vault access */
+const TOKEN='__TOKEN__';
+async function api(path,body){const r=await fetch(path,{method:'POST',headers:{'X-Token':TOKEN,'Content-Type':'application/json'},body:JSON.stringify(body||{})});if(!r.ok){let m='';try{m=(await r.json()).error}catch{}throw new Error(m||'server '+r.status)}return r.json()}
+const fsr=(root,op,path,x)=>api('/api/fs',{root,op,path,...x});
+async function get(p){try{return(await fsr('vault','read',p)).text}catch{return null}}
+async function put(p,t){await fsr('vault','write',p,{text:t})}
+async function walk(){return(await fsr('vault','list','',{exts:['.md']})).files}
+
+async function init(){
+  if(TOKEN.length<20){status('Start agent-server.py and open http://localhost:8765 instead of this file.');return draw()}
+  try{
+    const c=await api('/api/cfg');agent=true;$('#vname').textContent=c.vault;
+    if(await get('_rules.md')===null)await put('_rules.md',RULES);
+    if(await get('_index.md')===null)await put('_index.md','# Index\n');
+    status('Vault ready.');
+  }catch(e){status('Cannot reach agent-server.py. Is it running?')}
+  draw();
+}
+
+/* model */
+async function llm(messages,json,model,ctx){
+  const r=await fetch(S.url+'/api/chat',{method:'POST',body:JSON.stringify({model:model||S.model,messages,stream:false,format:json?'json':undefined,keep_alive:model&&model===S.vmodel?0:'30m',options:{temperature:json?0.1:0.6,num_ctx:ctx||8192}})});
+  if(!r.ok)throw new Error('Ollama answered '+r.status+'. Check the models chosen on the left.');
+  return(await r.json()).message.content;
+}
+
+/* chat and filing */
+async function send0(){
+  if(!agent)return status('Open a vault folder first.');
+  const t=$('#in').value.trim();if(!t&&!att.length)return;$('#in').value='';
+  try{
+    animThink(true);
+    let full=t,shown=t;
+    if(att.length){
+      const parts=[];
+      for(const a of att){
+        if(a.image){
+          if(!S.vmodel){parts.push(`[${a.name}: image skipped, no image model chosen]`);continue}
+          status('Looking at '+a.name+'.');
+          const d=await llm([{role:'user',content:'Describe this image in detail. Transcribe any visible text exactly.',images:[a.image]}],false,S.vmodel);
+          parts.push(`[Image ${a.name}]\n${d}`);
+        }else parts.push(`[File ${a.name}]\n${a.text}`);
+      }
+      full=t+'\n\n'+parts.join('\n\n');shown=(t?t+'\n\n':'')+'Attached: '+att.map(a=>a.name).join(', ');
+      att=[];$('#attach').textContent='Attach';
+    }
+    hist.push({role:'user',content:full,show:shown});draw();
+    status('Thinking.');
+    const idx=await get('_index.md')||'',rules=await get('_rules.md')||RULES,persona=((await get('_persona.md'))||'').trim();
+    let web='',webNote='',links='';
+    if(webOn){
+      try{status('Searching the web.');const w=await webSearch((t||full).slice(0,300));web=w.text;links=w.links;webNote=w.source==='wikipedia'?'Searched Wikipedia'+(w.note?' ('+w.note+')':'')+'.':'Searched the web.'}
+      catch(err){webNote='Web search failed: '+(/fetch/i.test(err.message)?'the server could not be reached.':err.message)}
+      status('Thinking.');
+    }
+    const a=await llm([{role:'system',content:(persona?persona+'\n\nYou also look after the user notes vault and help with their questions. Stay in character: let your voice and mood show in every reply, but always do what is asked and stay accurate. Keep replies short.':'You are a personal assistant with a notes vault. Answer briefly.')+($('#style').value==='plain'?' Reply in plain text only, without markdown symbols.':'')+'\nVault index:\n'+idx.slice(0,3000)+(web?'\n\nWeb search results for the latest message. They may be unreliable. Mention the url when you use one:\n'+web:'')},...hist.slice(-12).map(({role,content})=>({role,content}))]);
+    hist.push({role:'assistant',content:a,show:(webNote?'['+webNote+']\n\n':'')+a,q:(t||full).slice(0,300),links});draw();animThink(false);animEvent('answer');
+    status('Filing.');
+    await propose(full,idx,rules);
+  }catch(e){status(/fetch/i.test(e.message)?'Cannot reach Ollama. Open the Ollama app, then press Check connection.':e.message)}
+}
+async function propose(t,idx,rules){
+  const files=await walk(agent),words=t.toLowerCase().split(/\W+/).filter(w=>w.length>3);
+  const rel=files.filter(f=>!/^(_|Log\/)/.test(f)&&words.some(w=>f.toLowerCase().includes(w))).slice(0,3);
+  let ctx='';for(const f of rel)ctx+='\n### '+f+'\n'+(await get(f)).slice(0,1500);
+  const p=`${rules}\n\nIndex:\n${idx.slice(0,2000)}\n\nRelated notes:${ctx||' none'}\n\nUser said: ${t}\n\nReturn JSON only: {"edits":[{"file":"Projects/name.md","action":"create|append|replace","find":"exact old line, replace only","text":"new content","why":"short reason"}]}\nReturn an empty list if nothing is durable. Use Obsidian syntax in the text: [[Note name]] links to notes from the index, and #tags.`;
+  let j;try{j=JSON.parse(await llm([{role:'user',content:p}],true))}catch{return status('The model returned edits that could not be read.')}
+  const ok=(j.edits||[]).filter(e=>e&&typeof e.file==='string'&&typeof e.text==='string'&&e.text&&/^(Inbox|People|Projects|Topics)\/[\w \-.]+\.md$/.test(e.file)&&['create','append','replace'].includes(e.action));
+  pending.push(...ok.map(e=>({...e,on:true})));
+  status(ok.length?ok.length+' edits ready to review.':'Nothing to file.');draw();
+}
+async function apply(){
+  let done=0,skipped=0;const log=[];
+  const names=(await walk(agent)).filter(f=>!/^(_|Log\/)/.test(f)).map(f=>f.split('/').pop().replace(/\.md$/,''));
+  for(const e0 of pending.filter(x=>x.on)){
+    try{
+      const name=e0.file.split('/').pop().replace(/\.md$/,''),e={...e0,text:linkify(e0.text,names.filter(n=>n!==name))},cur=await get(e.file);
+      if(cur===null){
+        const body=e.text.startsWith('---')?e.text:`---\ntitle: ${name}\ntype: ${e.file.split('/')[0].toLowerCase()}\ntags: [${e.file.split('/')[0].toLowerCase()}]\nupdated: ${today()}\n---\n\n${e.text}`;
+        await put(e.file,body);
+        const idx=await get('_index.md')||'';
+        await put('_index.md',idx.trimEnd()+`\n- [[${name}]] ${e.text.replace(/[#*\[\]\n]+/g,' ').trim().slice(0,80)}\n`);
+      }else{
+        let next=cur;
+        if(e.action==='replace'){if(!e.find||!cur.includes(e.find)){skipped++;continue}next=cur.replace(e.find,()=>e.text)}
+        else next=cur.trimEnd()+'\n'+e.text+'\n';
+        await put(e.file,next.replace(/^updated:.*$/m,'updated: '+today()));
+      }
+      log.push(`- ${new Date().toTimeString().slice(0,5)} ${e.file} (${e.action}) ${e.why||''}`);done++;
+    }catch(err){skipped++}
+  }
+  if(log.length){const lp='Log/'+today()+'.md';await put(lp,((await get(lp))||'# '+today()+'\n\n').trimEnd()+'\n'+log.join('\n')+'\n')}
+  pending=[];status(done+' applied'+(skipped?', '+skipped+' skipped':'')+'.');draw();
+}
+
+function linkify(t,names){
+  const fm=/^---\n[\s\S]*?\n---\n/.exec(t),head=fm?fm[0]:'';let body=t.slice(head.length);
+  for(const n of [...names].sort((a,b)=>b.length-a.length)){
+    if(n.length<4)continue;
+    const re=new RegExp('(^|[^\\[\\w#|])('+n.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')+')(?![\\w\\]|])','i');
+    body=body.replace(re,(m,a,b)=>a+(b===n?'[['+n+']]':'[['+n+'|'+b+']]'));
+  }
+  return head+body;
+}
+/* drawing */
+let curDoc=null;
+function showDoc(){
+  const d=$('#doc');
+  if(!curDoc){d.hidden=true;return}
+  d.hidden=false;
+  if($('#style').value==='md'){
+    d.className='md';
+    const m=/^---\r?\n([\s\S]*?)\r?\n---\r?\n?/.exec(curDoc.text);
+    d.replaceChildren();
+    if(m)d.append(el('p','fm',m[1]));
+    d.insertAdjacentHTML('beforeend',md(m?curDoc.text.slice(m[0].length):curDoc.text));
+  }else{d.className='';d.textContent=curDoc.text}
+}
+async function openNote(name){
+  const n=name.split('#')[0].trim().toLowerCase();
+  const f=(await walk()).find(x=>x.split('/').pop().replace(/\.md$/,'').toLowerCase()===n);
+  if(!f)return status('No note named '+name+'.');
+  curDoc={path:f,text:await get(f)};
+  document.querySelector('[data-v=vault]').click();
+}
+document.addEventListener('click',e=>{const w=e.target.closest&&e.target.closest('.wl');if(w&&w.dataset.n)openNote(w.dataset.n)});
+function md(src){
+  const esc=t=>t.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+  const inl=t=>esc(t)
+    .replace(/`([^`]+)`/g,'<code>$1</code>')
+    .replace(/\*\*([^*]+)\*\*/g,'<strong>$1</strong>')
+    .replace(/(^|[^*\w])\*([^*\n]+)\*(?!\w)/g,'$1<em>$2</em>')
+    .replace(/(^|\s)#([\p{L}\p{N}_\/-]+)/gu,'$1<span class="tg">#$2</span>')
+    .replace(/\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)/g,'<a href="$2" target="_blank" rel="noopener">$1</a>')
+    .replace(/\[\[([^\]|]+)(?:\|([^\]]+))?\]\]/g,(m,n,a)=>'<span class="wl" data-n="'+n+'">'+(a||n)+'</span>');
+  const out=[];let list=false,code=null;
+  for(const line of src.split('\n')){
+    if(/^```/.test(line)){if(code===null)code=[];else{out.push('<pre>'+esc(code.join('\n'))+'</pre>');code=null}continue}
+    if(code!==null){code.push(line);continue}
+    const li=/^\s*[-*]\s+(.*)/.exec(line);
+    if(li){if(!list){list=true;out.push('<ul>')}out.push('<li>'+inl(li[1])+'</li>');continue}
+    if(list){out.push('</ul>');list=false}
+    const h=/^#{1,6}\s+(.*)/.exec(line);
+    out.push(h?'<p><strong>'+inl(h[1])+'</strong></p>':/^\s*\d+\.\s/.test(line)?'<p class="ni">'+inl(line.trim())+'</p>':line.trim()?'<p>'+inl(line)+'</p>':'');
+  }
+  if(list)out.push('</ul>');if(code!==null)out.push('<pre>'+esc(code.join('\n'))+'</pre>');
+  return out.join('');
+}
+function msgBody(m){
+  const b=el('div','t',m.show||m.content);
+  if(m.role==='assistant'&&$('#style').value==='md'){b.className='t md';b.innerHTML=md(m.show||m.content)}
+  return b;
+}
+const el=(tag,cls,txt)=>{const x=document.createElement(tag);if(cls)x.className=cls;if(txt!=null)x.textContent=txt;return x};
+function draw(){
+  const log=$('#log');log.replaceChildren();
+  if(!hist.length)log.append(el('p','empty steps',agent?'Tell me something worth keeping, or attach a file or image. I will answer, then suggest where it goes in your notes. Nothing is saved until you approve it in Review.':'Start agent-server.py and open http://localhost:8765 in Chrome or Edge.\nAlso open the Ollama app on your computer.'));
+  for(const m of hist){
+    const d=el('div','m');d.append(el('div','who',m.role==='user'?'You':'Agent'),msgBody(m));
+    if(m.links&&!m.saved){
+      const b=el('button',null,'Save answer and sources as a note');
+      b.onclick=()=>{
+        const q=m.q.replace(/\s+/g,' ').trim().slice(0,60),slug=q.replace(/[^\p{L}\p{N} ]+/gu,'').trim()||'Web notes';
+        pending.push({file:'Topics/'+slug+'.md',action:'create',on:true,why:'saved web results',text:`---\ntitle: ${slug}\ntype: web\ntags: [web, source]\nupdated: ${today()}\n---\n\n# ${q}\n\n${m.content}\n\n## Sources\n${m.links}\n`});
+        m.saved=true;status('Note ready in Review.');draw();
+      };
+      d.append(b);
+    }
+    log.append(d);
+  }
+  scrollTo(0,document.body.scrollHeight);
+  $('#cnt').textContent=pending.length?'('+pending.length+')':'';
+  const ed=$('#edits');ed.replaceChildren();
+  if(!pending.length)ed.append(el('p','empty','No edits waiting. New information from the chat appears here before anything is written.'));
+  pending.forEach(e=>{
+    const d=el('div','e'),l=el('label'),c=el('input');c.type='checkbox';c.checked=e.on;c.onchange=()=>e.on=c.checked;
+    const s=el('span');s.append(el('strong',null,e.file),el('small',null,'  '+e.action+(e.why?', '+e.why:'')));
+    l.append(c,s);d.append(l);
+    if(e.action==='replace'&&e.find)d.append(el('pre','old',e.find));
+    d.append(el('pre',null,e.text));ed.append(d);
+  });
+  $('#acts').hidden=!pending.length;
+  drawVault();
+}
+async function drawVault(){
+  const f=$('#files');f.replaceChildren();
+  if(!agent)return f.append(el('p','empty','No vault open.'));
+  for(const p of await walk(agent)){const b=el('button',curDoc&&curDoc.path===p?'on':null,p);b.onclick=async()=>{curDoc={path:p,text:await get(p)};drawVault()};f.append(b)}
+  showDoc();
+}
+document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>{
+  document.querySelectorAll('nav button').forEach(x=>x.classList.toggle('on',x===b));
+  document.querySelectorAll('.v').forEach(v=>v.classList.toggle('show',v.id===b.dataset.v));
+  if(b.dataset.v==='vault')drawVault();
+});
+const send=async()=>{try{await send0()}finally{animThink(false)}};
+$('#send').onclick=send;
+$('#in').onkeydown=e=>{if(e.key==='Enter'&&!e.shiftKey){e.preventDefault();send()}};
+$('#apply').onclick=apply;
+$('#discard').onclick=()=>{pending=[];status('Discarded.');draw()};
+$('#attach').onclick=()=>$('#file').click();
+async function addFiles(files){
+  for(const f of files){
+    if(/\.pdf$/i.test(f.name)){
+      try{status('Reading '+f.name+'.');await pdfRead(f);status('')}
+      catch{status('Could not read the PDF. The reader is loaded from the internet the first time, so check your connection.')}
+      continue;
+    }
+    if(f.type.startsWith('image/')){
+      const b=await new Promise(r=>{const u=URL.createObjectURL(f),im=new Image();im.onload=()=>{const k=Math.min(1,1280/Math.max(im.width,im.height)),c=document.createElement('canvas');c.width=im.width*k;c.height=im.height*k;c.getContext('2d').drawImage(im,0,0,c.width,c.height);URL.revokeObjectURL(u);r(c.toDataURL('image/jpeg',0.85).split(',')[1])};im.onerror=()=>r(null);im.src=u});
+      if(b)att.push({name:f.name,image:b});
+    }else att.push({name:f.name,text:(await f.text()).slice(0,6000)});
+  }
+  $('#attach').textContent='Attach ('+att.length+')';
+}
+$('#file').onchange=async e=>{const fl=[...e.target.files];e.target.value='';await addFiles(fl)};
+let dragN=0;const isFiles=e=>e.dataTransfer&&[...e.dataTransfer.types].includes('Files');
+addEventListener('dragenter',e=>{if(!isFiles(e))return;e.preventDefault();dragN++;document.body.classList.add('drop');status('Drop to attach.')});
+addEventListener('dragover',e=>{if(isFiles(e))e.preventDefault()});
+addEventListener('dragleave',()=>{if(--dragN<=0){dragN=0;document.body.classList.remove('drop')}});
+addEventListener('drop',async e=>{
+  if(!isFiles(e))return;e.preventDefault();dragN=0;document.body.classList.remove('drop');status('');
+  document.querySelector('[data-v=chat]').click();
+  await addFiles([...e.dataTransfer.files]);
+});
+async function check(){
+  try{
+    const names=(await(await fetch(S.url+'/api/tags')).json()).models.map(m=>m.name);
+    for(const[id,pick]of[['model',n=>/ministral|mistral/i.test(n)],['cmodel',n=>/coder/i.test(n)],['vmodel',n=>/vl|llava|vision/i.test(n)]]){
+      const sel=$('#'+id);sel.replaceChildren();
+      if(id==='vmodel')sel.append(new Option('none',''));
+      names.forEach(n=>sel.append(new Option(n,n)));
+      let sv=null;try{sv=localStorage.getItem('agent_'+id)}catch{}
+      sel.value=sv!==null&&(sv===''||names.includes(sv))?sv:(names.find(pick)||(id==='vmodel'?'':names.find(n=>!/vl/i.test(n))||names[0]));
+      sel.onchange=()=>{try{localStorage.setItem('agent_'+id,sel.value)}catch{}};
+    }
+    status('Connected. '+names.length+' models found.');
+  }catch{status('Cannot reach Ollama. Open the Ollama app, then press Check connection.')}
+}
+$('#check').onclick=check;
+$('#style').addEventListener('change',draw);
+
+/* pdf, speech, web search */
+const PDFJS='https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/';
+async function pdfRead(f){
+  if(!window.pdfjsLib){
+    await new Promise((ok,no)=>{const x=document.createElement('script');x.src=PDFJS+'pdf.min.js';x.onload=ok;x.onerror=no;document.head.append(x)});
+    pdfjsLib.GlobalWorkerOptions.workerSrc=PDFJS+'pdf.worker.min.js';
+  }
+  const doc=await pdfjsLib.getDocument({data:await f.arrayBuffer()}).promise;let out='';
+  for(let i=1;i<=doc.numPages&&out.length<8000;i++){const p=await doc.getPage(i);out+=(await p.getTextContent()).items.map(x=>x.str).join(' ')+'\n'}
+  if(out.trim().length>50){att.push({name:f.name+' ('+doc.numPages+' pages)',text:out.slice(0,8000)});return}
+  for(let i=1;i<=Math.min(3,doc.numPages);i++){
+    const p=await doc.getPage(i),v=p.getViewport({scale:1.5}),c=document.createElement('canvas');c.width=v.width;c.height=v.height;
+    await p.render({canvasContext:c.getContext('2d'),viewport:v}).promise;
+    att.push({name:f.name+' p'+i,image:c.toDataURL('image/jpeg',0.85).split(',')[1]});
+  }
+}
+try{for(const k of['key','lang','style']){const v=localStorage.getItem('agent_'+k);if(v)$('#'+k).value=v;$('#'+k).addEventListener('change',e=>localStorage.setItem('agent_'+k,e.target.value))}}catch{}
+const SR=window.SpeechRecognition||window.webkitSpeechRecognition;let rec=null;
+$('#mic').onclick=()=>{
+  if(!SR)return status('Dictation does not work in this browser. Use Chrome or Edge.');
+  if(rec){rec.stop();return}
+  rec=new SR();rec.lang=$('#lang').value;rec.interimResults=true;rec.continuous=true;
+  const base=$('#in').value;
+  rec.onresult=e=>{let t='';for(const r of e.results)t+=r[0].transcript;$('#in').value=(base?base+' ':'')+t};
+  rec.onend=()=>{rec=null;$('#mic').textContent='Dictate';animOn('listening',false)};
+  rec.onerror=e=>status(e.error==='not-allowed'?'The browser blocked the microphone. Allow it in the address bar.':'Dictation: '+e.error);
+  rec.start();$('#mic').textContent='Stop';animOn('listening',true);
+};
+async function webSearch(q){
+  const r=await fetch('/api/search',{method:'POST',headers:{'X-Token':TOKEN,'Content-Type':'application/json'},body:JSON.stringify({query:q,max_results:5,key:apiKey(),lang:$('#lang').value.slice(0,2)})});
+  
+  if(!r.ok){let m='';try{m=(await r.json()).error}catch{}throw new Error(m||'answered '+r.status)}
+  const jr=await r.json(),j=jr.results;
+  return{text:j.map(x=>`- ${x.title} (${x.url})\n  ${(x.content||'').slice(0,500)}`).join('\n'),links:j.map(x=>`- [${x.title}](${x.url})`).join('\n'),source:jr.source,note:jr.note};
+}
+const apiKey=()=>$('#key').value.trim().replace(/^(OLLAMA_API_KEY\s*=\s*|Bearer\s+)/i,'').replace(/^["'\s]+|["'\s]+$/g,'');
+$('#web').onclick=async()=>{
+  if(webOn){webOn=false;$('#web').textContent='Web: off';return status('')}
+  try{status('Testing web search.');const w=await webSearch('ollama');webOn=true;$('#web').textContent='Web: on';status(w.source==='wikipedia'?'Web is on, using Wikipedia'+(w.note?' ('+w.note+')':'')+'.':'Web search works.')}
+  catch(e){status('Web search failed: '+e.message)}
+};
+
+/* animation */
+const A={anims:{},loops:{},cur:null,t:0,idleT:null,rest:null,still:false};
+const DEF={intro:{on:'open'},think:{on:'thinking',loop:true},idle:{on:'idle',after:10},answer:{on:'answer'},listening:{on:'listening',loop:true}};
+const cv=$('#anim'),cx=cv.getContext('2d');
+const drawFrame=im=>{cx.clearRect(0,0,256,256);cx.drawImage(im,0,0,256,256)};
+const drawRest=()=>{if(A.rest)drawFrame(A.rest)};
+const byOn=on=>Object.keys(A.anims).find(k=>A.anims[k].on===on);
+function setCur(n){const a=A.anims[n];if(!a)return false;A.cur={a,i:0};A.t=0;return true}
+function nextAnim(){
+  const l=['thinking','listening'].find(k=>A.loops[k]&&byOn(k));
+  if(l&&setCur(byOn(l)))return;
+  A.cur=null;drawRest();
+}
+function activity(){
+  if(A.still)return;
+  clearTimeout(A.idleT);
+  if(A.cur&&A.cur.a.on==='idle')nextAnim();
+  const n=byOn('idle');
+  if(n)A.idleT=setTimeout(()=>{if(!A.cur&&!A.loops.thinking&&!A.loops.listening)setCur(n)},(A.anims[n].after||10)*1000);
+}
+function animOn(kind,on){
+  if(A.still)return;
+  A.loops[kind]=on;
+  if(on){if(!A.cur||A.cur.a.on==='idle')nextAnim()}
+  else if(A.cur&&A.cur.a.on===kind)nextAnim();
+  activity();
+}
+function animEvent(on){
+  if(A.still)return;
+  const n=byOn(on);if(!n)return;
+  if(!A.cur||A.cur.a.on==='idle'||A.cur.a.loop)setCur(n);
+  activity();
+}
+const animThink=on=>animOn('thinking',on);
+function animLoop(ts){
+  requestAnimationFrame(animLoop);
+  const c=A.cur;if(!c||document.hidden)return;
+  if(ts-A.t<1000/(c.a.fps||12))return;A.t=ts;
+  if(c.i>=c.a.frames.length){if(c.a.loop)c.i=0;else{nextAnim();return}}
+  drawFrame(c.a.frames[c.i++]);
+}
+async function loadAnim(){
+  try{
+    const j=await(await fetch('/api/anim')).json();
+    for(const[n,v]of Object.entries(j.anims)){
+      const frames=(await Promise.all(v.frames.map(u=>new Promise(ok=>{const im=new Image();im.onload=()=>ok(im);im.onerror=()=>ok(null);im.src=u})))).filter(Boolean);
+      const cfg={...v};delete cfg.frames;
+      if(frames.length)A.anims[n]={...DEF[n],...cfg,frames};
+    }
+  }catch{return}
+  const keys=Object.keys(A.anims);if(!keys.length)return;
+  const o=byOn('open'),src=o?A.anims[o]:A.anims[keys[0]];
+  A.rest=src.frames[src.frames.length-1];
+  $('#animcol').classList.add('ready');
+  A.still=matchMedia('(prefers-reduced-motion: reduce)').matches;
+  drawRest();
+  if(!A.still){if(o)setCur(o);requestAnimationFrame(animLoop);activity()}
+}
+['keydown','pointerdown','input'].forEach(ev=>addEventListener(ev,activity,true));
+
+/* code tab */
+const CODE=['cs','lua','glsl','hlsl','shader','cginc','compute','html','htm','css','js','mjs','jsx','ts','tsx','json','py','md','txt','yml','yaml','xml','sh','bat','ps1','cpp','c','h','java','php','sql','toml','ini'];
+let proot=null,cpend=[],cnote='',craw='';
+try{$('#cdocs').value=localStorage.getItem('agent_docs')||'';$('#cdocs').addEventListener('change',e=>localStorage.setItem('agent_docs',e.target.value))}catch{}
+async function pget(p){try{return(await fsr(proot,'read',p)).text}catch{return null}}
+async function pput(p,t){await fsr(proot,'write',p,{text:t})}
+async function pwalk(){return(await fsr(proot,'list','',{exts:CODE.map(x=>'.'+x),skip:true})).files}
+function swap(src,find,text){
+  if(!find.trim())return src.trimEnd()+'\n\n'+text+'\n';
+  const i=src.indexOf(find);if(i>=0)return src.slice(0,i)+text+src.slice(i+find.length);
+  const L=src.split('\n'),F=find.trim().split('\n').map(x=>x.trim());
+  for(let a=0;a+F.length<=L.length;a++)if(F.every((x,k)=>L[a+k].trim()===x)){L.splice(a,F.length,text);return L.join('\n')}
+  return null;
+}
+$('#copen').onclick=async()=>{
+  try{
+    let r=await api('/api/pick');
+    if(r.cancelled)return;
+    if(r.nopicker){const p=prompt('Path of the project folder:');if(!p)return;r=await api('/api/root',{path:p})}
+    proot=r.id;$('#cname').textContent=r.name;
+    const fs=(await pwalk()).slice(0,600),box=$('#cfiles');box.replaceChildren();
+    fs.forEach(f=>{const l=el('label'),c=el('input');c.type='checkbox';c.value=f;l.append(c,el('span',null,f));box.append(l)});
+    if(!fs.length)box.append(el('p','empty','No code files found in that folder.'));
+    status(fs.length+' files found.');
+  }catch(e){status(e.message)}
+};
+function cdraw(){
+  const b=$('#cedits');b.replaceChildren();
+  if(cnote)b.append(el('p','empty',cnote));
+  if(craw){const r=el('pre',null,craw);r.style.cssText='white-space:pre-wrap;font:inherit;max-width:68ch;border-top:1px solid var(--line);padding-top:12px';b.append(r)}
+  cpend.forEach(e=>{
+    const d=el('div','e'),l=el('label'),c=el('input');c.type='checkbox';c.checked=e.on;c.onchange=()=>e.on=c.checked;
+    const s=el('span');s.append(el('strong',null,e.file),el('small',null,e.isNew?'  new file':e.find.trim()?'  change':'  add to end'));
+    l.append(c,s);d.append(l);
+    if(e.find.trim())d.append(el('pre','old',e.find));
+    d.append(el('pre',null,e.text));b.append(d);
+  });
+  $('#capply').hidden=$('#cdiscard').hidden=!cpend.length;
+}
+function parseEdits(out,sel){
+  const res=[],re=/^[ \t]*(?:\*\*|`|#+ )?FILE:?[ \t]*(.+?)[`* \t]*\n(?:[ \t]*```\w*[ \t]*\n)?[ \t]*<{3,}[ \t]*SEARCH[ \t]*\n([\s\S]*?)\n?[ \t]*={3,}[ \t]*\n([\s\S]*?)\n?[ \t]*>{3,}[ \t]*REPLACE/gim;
+  const ok=new RegExp('^[^\\\\:*?"<>|\\n]+\\.('+CODE.join('|')+')$','i');
+  let m;
+  while((m=re.exec(out))){
+    let f=m[1].replace(/\\/g,'/').replace(/^[`*\s]+/,'').replace(/^\.\//,'').trim();
+    if(!sel.includes(f)){const c=sel.filter(x=>x.endsWith('/'+f)||f.endsWith('/'+x)||x.split('/').pop()===f.split('/').pop());if(c.length===1)f=c[0]}
+    if(!ok.test(f)||f.split('/').includes('..')||f[0]==='/')continue;
+    if(m[2].trim()&&!sel.includes(f))continue;
+    res.push({file:f,find:m[2],text:m[3],on:true});
+  }
+  return res;
+}
+const runCode=async()=>{
+  if(!proot)return status('Open a project folder first.');
+  const task=$('#task').value.trim();if(!task)return status('Describe the change first.');
+  const sel=[...document.querySelectorAll('#cfiles input:checked')].map(c=>c.value);
+  let ctx='',total=0;const skipped=[];
+  for(const f of sel){const t=await pget(f)||'';if(t.length>40000||total+t.length>60000){skipped.push(f);continue}total+=t.length;ctx+=`\n=== ${f} ===\n${t}\n`}
+  if(sel.length&&!ctx)return status('Those files are too long. Tick fewer or smaller files.');
+  const all=await pwalk(),kinds=sel.length?sel:all;
+  const docs=$('#cdocs').value.trim(),lua=kinds.some(f=>/\.(lua|glsl)$/.test(f)),cs=kinds.some(f=>f.endsWith('.cs')),isWeb=kinds.some(f=>/\.(html?|css|m?js|jsx|tsx?)$/i.test(f));
+  const sys=`You are a careful programmer working in the project below. The files can be in any language: follow each file's own language and style, and make the smallest change that does the task.
+${isWeb?'For web files, keep existing ids, class names and function names that other code relies on.\n':''}
+${cs?'C# files belong to a Unity project. Keep public and [SerializeField] fields unless asked.\n':''}${lua?'Lua files belong to a LÖVR project (latest version). Drawing happens in lovr.draw(pass) using pass:method calls such as pass:cube, not lovr.graphics.*. Use only functions you are sure exist or that appear in the documentation below. If unsure, say so in a NOTE instead of guessing.\n':''}Answer with edit blocks only, exactly in this format, one block per change:
+FILE: path/as/listed
+<<<<<<< SEARCH
+exact existing lines to replace (leave empty to create a new file or add to the end)
+=======
+new lines
+>>>>>>> REPLACE
+Afterwards, add one short line starting with NOTE: if anything is uncertain.${docs?'\n\nDocumentation to follow:\n'+docs.slice(0,6000):''}`;
+  const ctx2=Math.min(32768,Math.max(8192,Math.ceil((total/3+docs.slice(0,6000).length/3+task.length/3+3000)/4096)*4096));
+  try{
+    animThink(true);
+    status(ctx2>16384?'Large files: this can take several minutes.':'Writing changes. This can take a minute.');
+    const msgs=[{role:'system',content:sys},{role:'user',content:`Task: ${task}\n\nProject files, for reference:\n${all.slice(0,150).join('\n')}\n\nFiles to change:${ctx||' none. Create new files if needed.'}`}];
+    let out=await llm(msgs,false,S.cmodel,ctx2);
+    cpend=parseEdits(out,sel);
+    if(!cpend.length){
+      status('Retrying in the right format.');
+      msgs.push({role:'assistant',content:out},{role:'user',content:'That did not use the required format. Reply again with edit blocks only, for example:\nFILE: '+(sel[0]||'path/to/new-file.ext')+'\n<<<<<<< SEARCH\nold lines\n=======\nnew lines\n>>>>>>> REPLACE'});
+      out=await llm(msgs,false,S.cmodel,ctx2);cpend=parseEdits(out,sel);
+    }
+    craw=cpend.length?'':out.slice(0,3000);
+    for(const e of cpend)e.isNew=(await pget(e.file))===null;
+    const n=/NOTE:\s*(.+)/.exec(out);
+    cnote=(n?'Note from the model: '+n[1]:'')+(skipped.length?'  Left out because too long: '+skipped.join(', '):'')+(cpend.length?'':'  No usable changes came back, even after a second try. Its reply is shown below.');
+    status(cpend.length?cpend.length+' changes ready to review.':'No changes proposed.');cdraw();
+  }catch(e){status(/fetch/i.test(e.message)?'Cannot reach Ollama. Open the Ollama app, then press Check connection.':e.message)}
+};
+$('#crun').onclick=async()=>{try{await runCode()}finally{animThink(false)}};
+$('#capply').onclick=async()=>{
+  const stamp=new Date().toISOString().replace(/[:.]/g,'-');let ok=0;const bad=[];
+  for(const e of cpend.filter(x=>x.on)){
+    try{
+      const cur=await pget(e.file);
+      if(cur===null){if(e.find.trim()){bad.push(e.file);continue}await pput(e.file,e.text+'\n');ok++;continue}
+      const nx=swap(cur,e.find,e.text);
+      if(nx===null){bad.push(e.file);continue}
+      const bp='.agent-backup/'+stamp+'/'+e.file;
+      if(await pget(bp)===null)await pput(bp,cur);
+      await pput(e.file,nx);ok++;
+    }catch{bad.push(e.file)}
+  }
+  cpend=[];cnote='';craw='';cdraw();
+  status(ok+' applied'+(bad.length?'. Text not found in: '+bad.join(', '):'')+'. Originals are in .agent-backup.');
+};
+$('#cfilter').oninput=e=>{const q=e.target.value.toLowerCase();document.querySelectorAll('#cfiles label').forEach(l=>l.style.display=l.textContent.toLowerCase().includes(q)?'':'none')};
+$('#cdiscard').onclick=()=>{cpend=[];cnote='';craw='';cdraw();status('Discarded.')};
+draw();check();init();loadAnim();
+</script>
+</body>
+</html>
