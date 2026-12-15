@@ -1,0 +1,7 @@
+{
+  
+  "intro": { "fps": 12 },
+  "think": { "fps": 6 },
+  "idle": { "fps": 6 , "after": 10 }
+  
+}
