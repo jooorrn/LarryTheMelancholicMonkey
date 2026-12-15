@@ -70,6 +70,7 @@ textarea.f:focus{border-color:var(--fg)}
 .e small{color:var(--mute)}
 .e pre,#doc{margin:8px 0 0;white-space:pre-wrap;font:inherit}
 .old{color:var(--mute);text-decoration:line-through}
+.ctx{color:var(--mute)}
 .acts{display:flex;gap:24px;margin-top:20px}
 #files button{display:block;padding:1px 0}
 #doc{margin-top:28px;max-width:68ch;border-top:1px solid var(--line);padding-top:16px}
@@ -78,7 +79,7 @@ textarea.f:focus{border-color:var(--fg)}
 <body>
 <main>
 <aside>
-  <h1>Larry <span style="font-weight:400;color:var(--mute)">v25</span></h1>
+  <h1>Larry <span style="font-weight:400;color:var(--mute)">v26</span></h1>
   <nav>
     <button data-v="chat" class="on">Chat</button>
     <button data-v="code">Code</button>
@@ -153,7 +154,7 @@ textarea.f:focus{border-color:var(--fg)}
 const $=s=>document.querySelector(s);
 const RULES=`You maintain a knowledge vault of markdown notes.
 - Extract only durable information: facts, decisions, tasks, ideas, people, projects.
-- Update existing notes before creating new ones. One topic per note.
+- Update existing notes before creating new ones, and edit them in place: when facts change, fix the old text and keep each note organised under headings. One topic per note.
 - Folders: People/, Projects/, Topics/. Unsure: Inbox/.
 - If something contradicts an existing note, keep both and mark it "CONFLICT:".
 - Never store passwords, ID numbers or bank details.
@@ -230,15 +231,25 @@ async function send0(){
 async function propose(t,idx,rules,label){
   const files=await walk(agent),words=t.toLowerCase().split(/\W+/).filter(w=>w.length>3);
   const rel=files.filter(f=>!/^(_|Log\/)/.test(f)&&words.some(w=>f.toLowerCase().includes(w))).slice(0,3);
-  let ctx='';for(const f of rel)ctx+='\n### '+f+'\n'+(await get(f)).slice(0,1500);
-  const p=`${rules}\n\nIndex:\n${idx.slice(0,2000)}\n\nRelated notes:${ctx||' none'}\n\nRecent conversation, for context only:\n${hist.slice(-4).map(m=>(m.role==='user'?'User: ':'Assistant: ')+m.content.slice(0,500)).join('\n')||'none'}\n\nOnly file information that the user stated or confirmed. Never file facts that appear only in the assistant replies, unless the message below says the user asked for that.\n\n${label||'User said'}: ${t}\n\nReturn JSON only: {"edits":[{"file":"Projects/name.md","action":"create|append|replace","find":"exact old line, replace only","text":"new content","why":"short reason"}]}\nReturn an empty list if nothing is durable. Use Obsidian syntax in the text: [[Note name]] links to notes from the index, and #tags.`;
-  let j;try{j=JSON.parse(await llm([{role:'user',content:p}],true))}catch{return status('The model returned edits that could not be read.')}
-  const ok=(j.edits||[]).filter(e=>e&&typeof e.file==='string'&&typeof e.text==='string'&&e.text&&/^(Inbox|People|Projects|Topics)\/[\w \-.]+\.md$/.test(e.file)&&['create','append','replace'].includes(e.action));
-  pending.push(...ok.map(e=>({...e,on:true})));
+  let ctx='';for(const f of rel){const tx=await get(f)||'',long=tx.length>5000;ctx+='\n### '+f+(long?' (long: only the start is shown, do not rewrite)':' (complete)')+'\n'+tx.slice(0,long?2500:5000)}
+  const p=`${rules}\n\nIndex:\n${idx.slice(0,2000)}\n\nRelated notes:${ctx||' none'}\n\nRecent conversation, for context only:\n${hist.slice(-4).map(m=>(m.role==='user'?'User: ':'Assistant: ')+m.content.slice(0,500)).join('\n')||'none'}\n\nOnly file information that the user stated or confirmed. Never file facts that appear only in the assistant replies, unless the message below says the user asked for that.\n\n${label||'User said'}: ${t}\n\nReturn JSON only: {"edits":[{"file":"Projects/name.md","action":"create|append|replace|rewrite","find":"exact old line, replace only","text":"new content","why":"short reason"}]}\nActions: create makes a new note. append adds a few new lines at the end. replace swaps one exact existing line (put it in find). rewrite returns the complete updated note in text, and is only allowed for notes marked complete.\nPrefer rewrite when a related note covers the same topic: merge the new information into the right place, correct statements that are outdated or wrong, and keep the note organised under headings. Keep everything that is still true, and keep the frontmatter and existing [[links]]. Use append only for a short addition that fits at the end.\nReturn an empty list if nothing is durable. Use Obsidian syntax in the text: [[Note name]] links to notes from the index, and #tags.`;
+  let j;try{j=JSON.parse(await llm([{role:'user',content:p}],true,undefined,10240))}catch{return status('The model returned edits that could not be read.')}
+  const ok=[];
+  for(const e of(j.edits||[])){
+    if(!(e&&typeof e.file==='string'&&typeof e.text==='string'&&e.text&&/^(Inbox|People|Projects|Topics)\/[\w \-.]+\.md$/.test(e.file)&&['create','append','replace','rewrite'].includes(e.action)))continue;
+    if(e.action==='rewrite'){
+      const old=await get(e.file);
+      if(old===null)e.action='create';
+      else if(old.length>5000||e.text.trim()===old.trim())continue;
+      else{e.old=old;e.warn=e.text.length<old.length*0.6}
+    }
+    ok.push(e);
+  }
+  pending.push(...ok.map(e=>({...e,on:!e.warn})));
   status(ok.length?ok.length+' edits ready to review.':'Nothing to file.');draw();
 }
 async function apply(){
-  let done=0,skipped=0;const log=[];
+  let done=0,skipped=0;const log=[],stamp=new Date().toISOString().replace(/[:.]/g,'-');
   const names=(await walk(agent)).filter(f=>!/^(_|Log\/)/.test(f)).map(f=>f.split('/').pop().replace(/\.md$/,''));
   for(const e0 of pending.filter(x=>x.on)){
     try{
@@ -250,7 +261,13 @@ async function apply(){
         await put('_index.md',idx.trimEnd()+`\n- [[${name}]] ${e.text.replace(/[#*\[\]\n]+/g,' ').trim().slice(0,80)}\n`);
       }else{
         let next=cur;
-        if(e.action==='replace'){if(!e.find||!cur.includes(e.find)){skipped++;continue}next=cur.replace(e.find,()=>e.text)}
+        if(e.action==='rewrite'){
+          await put('.history/'+e.file.replace(/\.md$/,'')+'/'+stamp+'.md',cur);
+          next=e.text.trimEnd()+'\n';
+          const fm=/^---\n[\s\S]*?\n---\n/.exec(cur);
+          if(fm&&!next.startsWith('---'))next=fm[0]+'\n'+next;
+        }
+        else if(e.action==='replace'){if(!e.find||!cur.includes(e.find)){skipped++;continue}next=cur.replace(e.find,()=>e.text)}
         else next=cur.trimEnd()+'\n'+e.text+'\n';
         await put(e.file,next.replace(/^updated:.*$/m,'updated: '+today()));
       }
@@ -269,6 +286,28 @@ function linkify(t,names){
     body=body.replace(re,(m,a,b)=>a+(b===n?'[['+n+']]':'[['+n+'|'+b+']]'));
   }
   return head+body;
+}
+function lineDiff(a,b){
+  const A=a.split('\n'),B=b.split('\n'),n=A.length,m=B.length;
+  const L=Array.from({length:n+1},()=>new Array(m+1).fill(0));
+  for(let i=n-1;i>=0;i--)for(let j=m-1;j>=0;j--)L[i][j]=A[i]===B[j]?L[i+1][j+1]+1:Math.max(L[i+1][j],L[i][j+1]);
+  const out=[];let i=0,j=0;
+  while(i<n&&j<m){if(A[i]===B[j]){out.push(['=',A[i]]);i++;j++}else if(L[i+1][j]>=L[i][j+1])out.push(['-',A[i++]]);else out.push(['+',B[j++]])}
+  while(i<n)out.push(['-',A[i++]]);while(j<m)out.push(['+',B[j++]]);
+  return out;
+}
+function diffEl(e){
+  const d=lineDiff(e.old,e.text),box=el('div'),keep=new Set();
+  d.forEach((x,k)=>{if(x[0]!=='=')for(let q=k-1;q<=k+1;q++)keep.add(q)});
+  box.style.cssText='margin-top:8px;white-space:pre-wrap';
+  if(e.warn)box.append(el('strong',null,'Much shorter than the original. Check before applying.'));
+  let gap=false;
+  d.forEach((x,k)=>{
+    if(!keep.has(k)){gap=true;return}
+    if(gap){box.append(el('div','ctx','...'));gap=false}
+    box.append(el('div',x[0]==='-'?'old':x[0]==='='?'ctx':null,x[1]||'\u00a0'));
+  });
+  return box;
 }
 /* drawing */
 let curDoc=null;
@@ -354,7 +393,7 @@ function draw(){
     const s=el('span');s.append(el('strong',null,e.file),el('small',null,'  '+e.action+(e.why?', '+e.why:'')));
     l.append(c,s);d.append(l);
     if(e.action==='replace'&&e.find)d.append(el('pre','old',e.find));
-    d.append(el('pre',null,e.text));ed.append(d);
+    if(e.action==='rewrite')d.append(diffEl(e));else d.append(el('pre',null,e.text));ed.append(d);
   });
   $('#acts').hidden=!pending.length;
   drawVault();
