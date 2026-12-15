@@ -14,8 +14,9 @@ besides Python and Ollama.
 - **Files your notes.** After each message it proposes where the information goes
   in your vault. You approve every change in the Review tab before anything is written.
   New notes get `[[wikilinks]]` to existing notes, `#tags` and frontmatter.
-- **Attachments.** Drag in or attach images, PDFs and text files. Images are
+- **Attachments.** Drag in, paste (Ctrl+V, also screenshots) or attach images, PDFs and text files. Images are
   described by a vision model first.
+- **Vault tab.** Click a note to read it, double-click to open it in your default app.
 - **Dictation** (Chrome or Edge) and **web search** (Wikipedia, or Ollama's search with an API key).
 - **Code tab.** Propose changes to, or create, files in any project folder. Changes are
   shown as before-and-after, and originals are backed up in `.agent-backup`.

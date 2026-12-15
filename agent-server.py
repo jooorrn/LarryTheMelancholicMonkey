@@ -1,6 +1,8 @@
 # Local server for agent.html. Start it, then use the page at http://localhost:8765
 # It reads and writes your notes and project folders for the page, and forwards web searches.
-# Only your own computer can reach it. Usage: python agent-server.py ["path to vault"]
+# Only your own computer can reach it.
+# The vault folder is asked once and remembered in agent-config.json.
+# To use another vault for one session: python agent-server.py "path to vault"
 import json
 import os
 import re
@@ -15,14 +17,14 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
-VAULT = Path(sys.argv[1] if len(sys.argv) > 1 else os.environ.get("AGENT_VAULT", r"C:\Users\vande\Documents\Kowalski"))
+CONFIG = HERE / "agent-config.json"
 PORT = 8765
 TOKEN = secrets.token_hex(16)
 SKIP = {"Library", "Temp", "Logs", "obj", "Packages", "node_modules", "Builds", "Build", "UserSettings", "dist", "__pycache__", "venv", "coverage"}
 PICKER = (
-    "import tkinter as tk\nfrom tkinter import filedialog\n"
+    "import sys, tkinter as tk\nfrom tkinter import filedialog\n"
     "r=tk.Tk();r.withdraw();r.attributes('-topmost',True)\n"
-    "print(filedialog.askdirectory(title='Choose a project folder'))"
+    "print(filedialog.askdirectory(title=sys.argv[1]))"
 )
 
 
@@ -32,6 +34,36 @@ def stop(msg):
     sys.exit(1)
 
 
+def choose_folder(title):
+    try:
+        out = subprocess.run([sys.executable, "-c", PICKER, title], capture_output=True, text=True, timeout=300)
+        if out.returncode == 0:
+            return out.stdout.strip()
+    except Exception:
+        pass
+    return input("%s\nPaste the full folder path here: " % title).strip().strip('"')
+
+
+def find_vault():
+    if len(sys.argv) > 1:
+        return Path(sys.argv[1])
+    if os.environ.get("AGENT_VAULT"):
+        return Path(os.environ["AGENT_VAULT"])
+    try:
+        saved = Path(json.loads(CONFIG.read_text(encoding="utf-8"))["vault"])
+        if saved.is_dir():
+            return saved
+    except Exception:
+        pass
+    print("First start: choose the folder of your Obsidian vault (or any folder for your notes).")
+    chosen = choose_folder("Choose your vault folder")
+    if not chosen:
+        stop("No folder chosen. Start the server again to retry.")
+    CONFIG.write_text(json.dumps({"vault": chosen}), encoding="utf-8")
+    return Path(chosen)
+
+
+VAULT = find_vault()
 if not VAULT.is_dir():
     stop("Vault folder not found: %s" % VAULT)
 AGENT = VAULT / "Agent"
@@ -62,7 +94,7 @@ def add_root(path):
 
 def pick():
     try:
-        out = subprocess.run([sys.executable, "-c", PICKER], capture_output=True, text=True, timeout=300)
+        out = subprocess.run([sys.executable, "-c", PICKER, "Choose a project folder"], capture_output=True, text=True, timeout=300)
     except Exception:
         return {"nopicker": True}
     if out.returncode != 0:
@@ -236,6 +268,17 @@ class Handler(BaseHTTPRequestHandler):
                 out = add_root(b["path"])
             elif self.path == "/api/search":
                 out = search(b)
+            elif self.path == "/api/open":
+                p = safe("vault", b["path"])
+                if p.suffix.lower() not in (".md", ".txt") or not p.is_file():
+                    raise ValueError("only existing notes can be opened")
+                if sys.platform.startswith("win"):
+                    os.startfile(str(p))
+                elif sys.platform == "darwin":
+                    subprocess.Popen(["open", str(p)])
+                else:
+                    subprocess.Popen(["xdg-open", str(p)])
+                out = {"ok": True}
             else:
                 return self.reply(404, {"error": "not found"})
             self.reply(200, out)

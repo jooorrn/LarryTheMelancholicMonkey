@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Agent</title>
+<title>Larry</title>
 <style>
 :root{--bg:#fff;--fg:#000;--mute:#8a8a8a;--line:#e4e4e4}
 @media(prefers-color-scheme:dark){:root{--bg:#000;--fg:#f2f2f2;--mute:#777;--line:#262626}}
@@ -78,7 +78,7 @@ textarea.f:focus{border-color:var(--fg)}
 <body>
 <main>
 <aside>
-  <h1>Larry <span style="font-weight:400;color:var(--mute)">v24</span></h1>
+  <h1>Larry <span style="font-weight:400;color:var(--mute)">v25</span></h1>
   <nav>
     <button data-v="chat" class="on">Chat</button>
     <button data-v="code">Code</button>
@@ -362,13 +362,14 @@ function draw(){
 async function drawVault(){
   const f=$('#files');f.replaceChildren();
   if(!agent)return f.append(el('p','empty','No vault open.'));
-  for(const p of await walk(agent)){const b=el('button',curDoc&&curDoc.path===p?'on':null,p);b.onclick=async()=>{curDoc={path:p,text:await get(p)};drawVault()};f.append(b)}
+  for(const p of await walk(agent)){const b=el('button',curDoc&&curDoc.path===p?'on':null,p);b.onclick=async()=>{curDoc={path:p,text:await get(p)};f.querySelectorAll('button').forEach(x=>x.classList.toggle('on',x===b));showDoc()};b.ondblclick=()=>api('/api/open',{root:'vault',path:p}).catch(e=>status(e.message));f.append(b)}
   showDoc();
 }
 document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>{
   document.querySelectorAll('nav button').forEach(x=>x.classList.toggle('on',x===b));
   document.querySelectorAll('.v').forEach(v=>v.classList.toggle('show',v.id===b.dataset.v));
   if(b.dataset.v==='vault')drawVault();
+  if(['chat','review'].includes(b.dataset.v))requestAnimationFrame(()=>scrollTo(0,document.body.scrollHeight));
 });
 const send=async()=>{try{await send0()}finally{animThink(false)}};
 $('#send').onclick=send;
@@ -390,6 +391,13 @@ async function addFiles(files){
   }
   $('#attach').textContent='Attach ('+att.length+')';
 }
+addEventListener('paste',async e=>{
+  const fl=[...(e.clipboardData?e.clipboardData.files:[])];
+  if(!fl.length)return;
+  e.preventDefault();
+  document.querySelector('[data-v=chat]').click();
+  await addFiles(fl.map((f,i)=>f.type.startsWith('image/')?new File([f],'pasted-'+(att.length+i+1)+'.'+(f.type.split('/')[1]||'png'),{type:f.type}):f));
+});
 $('#file').onchange=async e=>{const fl=[...e.target.files];e.target.value='';await addFiles(fl)};
 let dragN=0;const isFiles=e=>e.dataTransfer&&[...e.dataTransfer.types].includes('Files');
 addEventListener('dragenter',e=>{if(!isFiles(e))return;e.preventDefault();dragN++;document.body.classList.add('drop');status('Drop to attach.')});
