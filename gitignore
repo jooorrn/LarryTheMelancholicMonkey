@@ -1,0 +1,7 @@
+# Personal settings and generated files
+agent-config.json
+Agent.lnk
+__pycache__/
+*.pyc
+.agent-backup/
+desktop.ini
