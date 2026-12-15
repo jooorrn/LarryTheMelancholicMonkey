@@ -78,7 +78,7 @@ textarea.f:focus{border-color:var(--fg)}
 <body>
 <main>
 <aside>
-  <h1>Agent <span style="font-weight:400;color:var(--mute)">v22</span></h1>
+  <h1>Larry <span style="font-weight:400;color:var(--mute)">v22</span></h1>
   <nav>
     <button data-v="chat" class="on">Chat</button>
     <button data-v="code">Code</button>
@@ -324,7 +324,7 @@ function draw(){
   const log=$('#log');log.replaceChildren();
   if(!hist.length)log.append(el('p','empty steps',agent?'Tell me something worth keeping, or attach a file or image. I will answer, then suggest where it goes in your notes. Nothing is saved until you approve it in Review.':'Start agent-server.py and open http://localhost:8765 in Chrome or Edge.\nAlso open the Ollama app on your computer.'));
   for(const m of hist){
-    const d=el('div','m');d.append(el('div','who',m.role==='user'?'You':'Agent'),msgBody(m));
+    const d=el('div','m');d.append(el('div','who',m.role==='user'?'You':'Larry'),msgBody(m));
     if(m.links&&!m.saved){
       const b=el('button',null,'Save answer and sources as a note');
       b.onclick=()=>{
