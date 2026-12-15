@@ -52,7 +52,9 @@ and choose "Pin to taskbar".
 
 Create `Agent/_persona.md` inside your vault and describe the character. There is an
 example in `examples/_persona.md`. Small models follow concrete behaviour and example
-lines better than backstory. The persona is used in chat only, never when notes are written.
+lines better than backstory. The persona is used in chat only, never when notes are written. Supposedly. 
+When Larry keeps track of his own persona in the vault, he is actually adding notes to remember conversations. 
+Unclear if this is expected behaviour. I might have created awareness here accidentally.
 
 ## Animations (optional)
 
